@@ -1,0 +1,42 @@
+-- Dental inventory schema (run in Supabase SQL editor)
+
+create table if not exists public.items (
+  id            uuid primary key default gen_random_uuid(),
+  item_no       text not null unique,
+  description   text not null,
+  length        numeric,
+  size          text,
+  current_stock integer not null default 0 check (current_stock >= 0)
+);
+
+create table if not exists public.transactions (
+  id         uuid primary key default gen_random_uuid(),
+  item_id    uuid not null references public.items(id) on delete cascade,
+  type       text not null check (type in ('IN', 'OUT')),
+  quantity   integer not null check (quantity > 0),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists transactions_item_id_idx on public.transactions(item_id);
+
+-- Keep current_stock in sync with transactions
+create or replace function public.apply_transaction() returns trigger as $$
+begin
+  update public.items
+     set current_stock = current_stock + (case when new.type = 'IN' then new.quantity else -new.quantity end)
+   where id = new.item_id;
+  return new;
+end;
+$$ language plpgsql;
+
+drop trigger if exists trg_apply_transaction on public.transactions;
+create trigger trg_apply_transaction
+after insert on public.transactions
+for each row execute function public.apply_transaction();
+
+-- RLS: allow the anon key to read/write (tighten once you add auth)
+alter table public.items enable row level security;
+alter table public.transactions enable row level security;
+
+create policy "anon all items" on public.items for all using (true) with check (true);
+create policy "anon all transactions" on public.transactions for all using (true) with check (true);
