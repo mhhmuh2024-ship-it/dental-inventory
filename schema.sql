@@ -2,9 +2,10 @@
 
 create table if not exists public.items (
   id            uuid primary key default gen_random_uuid(),
-  item_no       text not null unique,
+  item_no       integer not null unique,
+  category      text,
   description   text not null,
-  length        numeric,
+  length        text,
   size          text,
   current_stock integer not null default 0 check (current_stock >= 0)
 );
@@ -40,3 +41,10 @@ alter table public.transactions enable row level security;
 
 create policy "anon all items" on public.items for all using (true) with check (true);
 create policy "anon all transactions" on public.transactions for all using (true) with check (true);
+
+
+-- If the items table already exists, run this instead:
+-- alter table public.items add column if not exists category text;
+
+
+

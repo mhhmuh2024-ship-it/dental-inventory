@@ -12,10 +12,11 @@ if (!supabaseUrl || !supabaseAnonKey) {
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 export type Item = {
-  id: string;
-  item_no: string;
+  id: string | number;
+  item_no: number | string;
+  category: string | null;
   description: string;
-  length: number | null;
+  length: number | string | null;
   size: string | null;
   current_stock: number;
 };
