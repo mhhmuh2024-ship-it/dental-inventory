@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
 const PAGE_SIZE = 50;
@@ -46,9 +45,13 @@ function cleanSpec(val: string | number | null | undefined): string | null {
 
 type Props = {
   onClose: () => void;
+  onTransactionDeleted?: () => void | Promise<void>;
 };
 
-export default function TransactionHistoryModal({ onClose }: Props) {
+export default function TransactionHistoryModal({
+  onClose,
+  onTransactionDeleted,
+}: Props) {
   const [rows, setRows] = useState<TransactionHistoryRow[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
   const [page, setPage] = useState<number>(0);
@@ -56,9 +59,6 @@ export default function TransactionHistoryModal({ onClose }: Props) {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-
-  const router = useRouter();
-  const [, startTransition] = useTransition();
 
   useEffect(() => {
     let cancelled = false;
@@ -136,11 +136,14 @@ export default function TransactionHistoryModal({ onClose }: Props) {
       return;
     }
 
-    // Immediately remove from modal state & refresh if page emptied
+    // Update local transaction list immediately
     const remainingOnPage = rows.filter((r) => String(r.id) !== key);
     const nextTotal = Math.max(0, totalCount - 1);
     setRows(remainingOnPage);
     setTotalCount(nextTotal);
+
+    // Pull the newly calculated stock numbers in InventoryList immediately
+    await onTransactionDeleted?.();
 
     const nextPage =
       remainingOnPage.length === 0 && page > 0 ? page - 1 : page;
@@ -150,11 +153,6 @@ export default function TransactionHistoryModal({ onClose }: Props) {
     } else {
       setRefreshTick((t) => t + 1);
     }
-
-    // Refresh the main InventoryList server data so stock counts update immediately
-    startTransition(() => {
-      router.refresh();
-    });
   }
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
@@ -352,21 +350,4 @@ export default function TransactionHistoryModal({ onClose }: Props) {
   }
 
   return createPortal(modalContent, document.body);
-}
-
-export function TransactionHistoryButton() {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 shadow-xs transition hover:bg-slate-100 active:scale-[0.98] print:hidden"
-      >
-        Transaction History
-      </button>
-      {open && <TransactionHistoryModal onClose={() => setOpen(false)} />}
-    </>
-  );
 }
