@@ -2,7 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { supabase } from "@/lib/supabase";
+import {
+  formatLedgerDate,
+  formatTransactionDentist,
+  supabase,
+  type JoinedDentistInfo,
+} from "@/lib/supabase";
 
 const MONTHS = [
   "January",
@@ -22,15 +27,18 @@ const MONTHS = [
 type JoinedItemInfo = {
   item_no: number | string | null;
   description: string | null;
+  category?: string | null;
 };
 
 type TransactionRow = {
   id: string | number;
   item_id: string | number;
+  dentist_id?: string | number | null;
   type: string;
   quantity: number;
   created_at: string;
   items: JoinedItemInfo | JoinedItemInfo[] | null;
+  dentists: JoinedDentistInfo | JoinedDentistInfo[] | null;
 };
 
 function getPreviousMonthDefaults() {
@@ -53,18 +61,6 @@ function getYearOptions(): number[] {
     2027,
   ]);
   return Array.from(years).sort((a, b) => a - b);
-}
-
-const DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "2-digit",
-  year: "numeric",
-});
-
-function formatLedgerDate(isoString: string): string {
-  const parsed = new Date(isoString);
-  if (Number.isNaN(parsed.getTime())) return isoString;
-  return DATE_FORMATTER.format(parsed);
 }
 
 type Props = {
@@ -111,7 +107,9 @@ export default function MonthlyReportModal({ onClose }: Props) {
 
       const { data, error: fetchError } = await supabase
         .from("transactions")
-        .select("id, item_id, type, quantity, created_at, items(item_no, description)")
+        .select(
+          "*, items(item_no, description, category), dentists(name, clinic_name)"
+        )
         .gte("created_at", startIso)
         .lt("created_at", endIso)
         .order("created_at", { ascending: true });
@@ -156,7 +154,7 @@ export default function MonthlyReportModal({ onClose }: Props) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-t-2xl bg-white p-5 text-slate-900 shadow-xl sm:rounded-2xl print:max-h-none print:max-w-none print:rounded-none print:p-0 print:shadow-none"
+        className="flex max-h-[92vh] w-full max-w-5xl flex-col rounded-t-2xl bg-white p-5 text-slate-900 shadow-xl sm:rounded-2xl print:max-h-none print:max-w-none print:rounded-none print:p-0 print:shadow-none"
       >
         {/* Report Header (stays visible on print as the official report heading) */}
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4 print:border-slate-300">
@@ -255,6 +253,9 @@ export default function MonthlyReportModal({ onClose }: Props) {
                   <th className="border border-gray-200 bg-gray-100 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-600">
                     Type
                   </th>
+                  <th className="border border-gray-200 bg-gray-100 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-600">
+                    Client/Dentist
+                  </th>
                   <th className="border border-gray-200 bg-gray-100 px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-gray-600">
                     Quantity
                   </th>
@@ -287,6 +288,9 @@ export default function MonthlyReportModal({ onClose }: Props) {
                         }`}
                       >
                         {isSale ? "Sale" : "Restock"}
+                      </td>
+                      <td className="border border-gray-200 px-3 py-1.5 text-slate-700">
+                        {formatTransactionDentist(tx.type, tx.dentists)}
                       </td>
                       <td className="whitespace-nowrap border border-gray-200 px-3 py-1.5 text-right font-medium tabular-nums">
                         {tx.quantity}

@@ -20,3 +20,47 @@ export type Item = {
   size: string | null;
   current_stock: number;
 };
+
+export type Dentist = {
+  id: string | number;
+  name: string;
+  clinic_name: string | null;
+  phone: string | null;
+};
+
+export type JoinedDentistInfo = {
+  name: string | null;
+  clinic_name: string | null;
+};
+
+const LEDGER_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "2-digit",
+  year: "numeric",
+});
+
+export function formatLedgerDate(isoString: string): string {
+  const parsed = new Date(isoString);
+  if (Number.isNaN(parsed.getTime())) return isoString;
+  return LEDGER_DATE_FORMATTER.format(parsed);
+}
+
+export function formatDentistDisplay(dentist: {
+  name?: string | null;
+  clinic_name?: string | null;
+}): string {
+  const name = dentist.name?.trim() ?? "";
+  const clinic = dentist.clinic_name?.trim() ?? "";
+  if (name && clinic) return `${name} (${clinic})`;
+  return name || clinic || "-";
+}
+
+export function formatTransactionDentist(
+  type: string,
+  dentists: JoinedDentistInfo | JoinedDentistInfo[] | null | undefined
+): string {
+  if (type !== "OUT") return "-";
+  const joined = Array.isArray(dentists) ? dentists[0] : dentists;
+  if (!joined) return "-";
+  return formatDentistDisplay(joined);
+}

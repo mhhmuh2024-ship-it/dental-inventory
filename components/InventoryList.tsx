@@ -11,6 +11,7 @@ import {
 import { useRouter } from "next/navigation";
 import AddItemModal from "@/components/AddItemModal";
 import BulkUpdateModal from "@/components/BulkUpdateModal";
+import DentistManagerModal from "@/components/DentistManagerModal";
 import MonthlyReportModal from "@/components/MonthlyReportModal";
 import TransactionHistoryModal from "@/components/TransactionHistoryModal";
 import UpdateStockModal from "@/components/UpdateStockModal";
@@ -64,6 +65,7 @@ export default function InventoryList({ items }: { items: Item[] }) {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [dentistModalOpen, setDentistModalOpen] = useState(false);
 
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<EditDraft>({
@@ -313,6 +315,13 @@ export default function InventoryList({ items }: { items: Item[] }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <button
+              type="button"
+              onClick={() => setDentistModalOpen(true)}
+              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 shadow-xs transition hover:bg-slate-100 active:scale-[0.98]"
+            >
+              Dentists
+            </button>
             <button
               type="button"
               onClick={() => setHistoryModalOpen(true)}
@@ -707,6 +716,10 @@ export default function InventoryList({ items }: { items: Item[] }) {
 
       {reportModalOpen && (
         <MonthlyReportModal onClose={() => setReportModalOpen(false)} />
+      )}
+
+      {dentistModalOpen && (
+        <DentistManagerModal onClose={() => setDentistModalOpen(false)} />
       )}
     </div>
   );

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import DentistCombobox from "@/components/DentistCombobox";
 import { supabase, type Item } from "@/lib/supabase";
 
 type TransactionType = "sale" | "restock";
@@ -37,6 +38,7 @@ export default function BulkUpdateModal({
     getTodayLocalDate
   );
   const [type, setType] = useState<TransactionType>("sale");
+  const [dentistId, setDentistId] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("");
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -112,6 +114,11 @@ export default function BulkUpdateModal({
 
     const dbType = type === "restock" ? "IN" : "OUT";
 
+    if (dbType === "OUT" && !dentistId) {
+      setError("Please select a Dentist/Clinic for this sale.");
+      return;
+    }
+
     if (dbType === "OUT") {
       for (const { item, quantity } of entriesToSubmit) {
         if (quantity > item.current_stock) {
@@ -131,6 +138,7 @@ export default function BulkUpdateModal({
       type: dbType,
       quantity,
       created_at: createdAtIso,
+      ...(dbType === "OUT" ? { dentist_id: dentistId } : {}),
     }));
 
     setSubmitting(true);
@@ -155,6 +163,7 @@ export default function BulkUpdateModal({
 
     setQuantities({});
     setSelectedCategory("");
+    setDentistId("");
     await onUpdate();
     onClose();
   }
@@ -236,6 +245,9 @@ export default function BulkUpdateModal({
                       checked={active}
                       onChange={() => {
                         setType(option);
+                        if (option === "restock") {
+                          setDentistId("");
+                        }
                         setError(null);
                       }}
                       className="sr-only"
@@ -267,6 +279,19 @@ export default function BulkUpdateModal({
             </select>
           </label>
         </div>
+
+        {type === "sale" && (
+          <div className="mt-3">
+            <DentistCombobox
+              value={dentistId}
+              onChange={(id) => {
+                setDentistId(id);
+                setError(null);
+              }}
+              required
+            />
+          </div>
+        )}
 
         {/* Dynamic Category Items Grid */}
         <div className="mt-4 max-h-[50vh] flex-1 overflow-y-auto rounded-lg border border-gray-200">

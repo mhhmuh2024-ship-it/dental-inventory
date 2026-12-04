@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import DentistCombobox from "@/components/DentistCombobox";
 import { supabase, type Item } from "@/lib/supabase";
 
 type TransactionType = "sale" | "restock";
@@ -53,6 +54,7 @@ export default function UpdateStockModal({ items, onClose, onSuccess }: Props) {
     getTodayLocalDate
   );
   const [type, setType] = useState<TransactionType>("sale");
+  const [dentistId, setDentistId] = useState("");
   const [quantity, setQuantity] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -152,6 +154,11 @@ export default function UpdateStockModal({ items, onClose, onSuccess }: Props) {
 
     const dbType = type === "restock" ? "IN" : "OUT";
 
+    if (dbType === "OUT" && !dentistId) {
+      setError("Please select a Dentist/Clinic for this sale.");
+      return;
+    }
+
     if (dbType === "OUT" && qty > selectedItem.current_stock) {
       setError(
         `Cannot sell ${qty}. You only have ${selectedItem.current_stock} in stock.`
@@ -167,6 +174,7 @@ export default function UpdateStockModal({ items, onClose, onSuccess }: Props) {
       type: dbType,
       quantity: qty,
       created_at: createdAtIso,
+      ...(dbType === "OUT" ? { dentist_id: dentistId } : {}),
     });
 
     setSubmitting(false);
@@ -363,6 +371,9 @@ export default function UpdateStockModal({ items, onClose, onSuccess }: Props) {
                     checked={active}
                     onChange={() => {
                       setType(option);
+                      if (option === "restock") {
+                        setDentistId("");
+                      }
                       setError(null);
                     }}
                     className="sr-only"
@@ -373,6 +384,17 @@ export default function UpdateStockModal({ items, onClose, onSuccess }: Props) {
             })}
           </div>
         </fieldset>
+
+        {type === "sale" && (
+          <DentistCombobox
+            value={dentistId}
+            onChange={(id) => {
+              setDentistId(id);
+              setError(null);
+            }}
+            required
+          />
+        )}
 
         <label className="block text-sm font-medium text-slate-700">
           Quantity

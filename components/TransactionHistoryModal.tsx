@@ -2,13 +2,19 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { supabase } from "@/lib/supabase";
+import {
+  formatLedgerDate,
+  formatTransactionDentist,
+  supabase,
+  type JoinedDentistInfo,
+} from "@/lib/supabase";
 
 const PAGE_SIZE = 50;
 
 type JoinedItemInfo = {
   item_no: number | string | null;
   description: string | null;
+  category?: string | null;
   size?: string | null;
   length?: string | number | null;
 };
@@ -16,23 +22,13 @@ type JoinedItemInfo = {
 type TransactionHistoryRow = {
   id: string | number;
   item_id: string | number;
+  dentist_id?: string | number | null;
   type: string;
   quantity: number;
   created_at: string;
   items: JoinedItemInfo | JoinedItemInfo[] | null;
+  dentists: JoinedDentistInfo | JoinedDentistInfo[] | null;
 };
-
-const DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "2-digit",
-  year: "numeric",
-});
-
-function formatHistoryDate(isoString: string): string {
-  const parsed = new Date(isoString);
-  if (Number.isNaN(parsed.getTime())) return isoString;
-  return DATE_FORMATTER.format(parsed);
-}
 
 function cleanSpec(val: string | number | null | undefined): string | null {
   if (val == null) return null;
@@ -70,7 +66,7 @@ export default function TransactionHistoryModal({
       const { data, count, error: fetchError } = await supabase
         .from("transactions")
         .select(
-          "id, item_id, type, quantity, created_at, items(item_no, description, size, length)",
+          "*, items(item_no, description, category, size, length), dentists(name, clinic_name)",
           { count: "exact" }
         )
         .order("created_at", { ascending: false })
@@ -169,7 +165,7 @@ export default function TransactionHistoryModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-t-2xl bg-white p-5 text-slate-900 shadow-xl sm:rounded-2xl"
+        className="flex max-h-[90vh] w-full max-w-5xl flex-col rounded-t-2xl bg-white p-5 text-slate-900 shadow-xl sm:rounded-2xl"
       >
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
@@ -235,6 +231,9 @@ export default function TransactionHistoryModal({
                   <th className="sticky top-0 z-[5] border-b border-gray-200 bg-gray-100 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-600">
                     Type
                   </th>
+                  <th className="sticky top-0 z-[5] border-b border-gray-200 bg-gray-100 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-600">
+                    Client/Dentist
+                  </th>
                   <th className="sticky top-0 z-[5] border-b border-gray-200 bg-gray-100 px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-gray-600">
                     Quantity
                   </th>
@@ -262,7 +261,7 @@ export default function TransactionHistoryModal({
                   return (
                     <tr key={String(tx.id)} className="even:bg-gray-50">
                       <td className="whitespace-nowrap px-3 py-2 text-slate-700 tabular-nums">
-                        {formatHistoryDate(tx.created_at)}
+                        {formatLedgerDate(tx.created_at)}
                       </td>
                       <td className="px-3 py-2">
                         <span className="font-medium text-slate-900">
@@ -285,6 +284,9 @@ export default function TransactionHistoryModal({
                         }`}
                       >
                         {isSale ? "Sale" : "Restock"}
+                      </td>
+                      <td className="px-3 py-2 text-slate-700">
+                        {formatTransactionDentist(tx.type, tx.dentists)}
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums">
                         {tx.quantity}
