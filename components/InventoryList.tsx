@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import AddItemModal from "@/components/AddItemModal";
+import BulkUpdateModal from "@/components/BulkUpdateModal";
 import MonthlyReportModal from "@/components/MonthlyReportModal";
 import TransactionHistoryModal from "@/components/TransactionHistoryModal";
 import UpdateStockModal, {
@@ -61,6 +62,7 @@ export default function InventoryList({ items }: { items: Item[] }) {
   const [itemNoQuery, setItemNoQuery] = useState("");
 
   const [stockModalOpen, setStockModalOpen] = useState(false);
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [reportModalOpen, setReportModalOpen] = useState(false);
@@ -659,14 +661,23 @@ export default function InventoryList({ items }: { items: Item[] }) {
         )}
       </main>
 
-      {/* Primary iOS-style floating action button (hidden when printing) */}
-      <button
-        type="button"
-        onClick={() => setStockModalOpen(true)}
-        className="fixed bottom-6 right-6 z-20 flex items-center gap-2 rounded-full bg-blue-600 px-6 py-4 text-base font-semibold text-white shadow-lg shadow-blue-600/30 transition hover:bg-blue-500 active:scale-95 sm:bottom-8 sm:right-8 print:hidden"
-      >
-        <span className="text-xl leading-none">+</span> Update Stock
-      </button>
+      {/* Floating action buttons (hidden when printing) */}
+      <div className="pointer-events-none fixed right-4 bottom-6 left-4 z-20 flex flex-wrap items-center justify-end gap-2.5 sm:right-8 sm:bottom-8 sm:left-auto print:hidden">
+        <button
+          type="button"
+          onClick={() => setBulkModalOpen(true)}
+          className="pointer-events-auto flex items-center gap-2 rounded-full border border-slate-300 bg-white px-5 py-3.5 text-sm font-semibold text-slate-800 shadow-lg transition hover:bg-slate-50 active:scale-95 sm:py-4 sm:text-base"
+        >
+          Bulk Category Update
+        </button>
+        <button
+          type="button"
+          onClick={() => setStockModalOpen(true)}
+          className="pointer-events-auto flex items-center gap-2 rounded-full bg-blue-600 px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/30 transition hover:bg-blue-500 active:scale-95 sm:py-4 sm:text-base"
+        >
+          <span className="text-xl leading-none">+</span> Update Stock
+        </button>
+      </div>
 
       {stockModalOpen && (
         <div className="print:hidden">
@@ -676,6 +687,15 @@ export default function InventoryList({ items }: { items: Item[] }) {
             onSuccess={handleStockUpdated}
           />
         </div>
+      )}
+
+      {bulkModalOpen && (
+        <BulkUpdateModal
+          items={sortedItems}
+          categories={categories}
+          onClose={() => setBulkModalOpen(false)}
+          onUpdate={fetchItems}
+        />
       )}
 
       {addModalOpen && (
