@@ -13,9 +13,7 @@ import AddItemModal from "@/components/AddItemModal";
 import BulkUpdateModal from "@/components/BulkUpdateModal";
 import MonthlyReportModal from "@/components/MonthlyReportModal";
 import TransactionHistoryModal from "@/components/TransactionHistoryModal";
-import UpdateStockModal, {
-  type StockUpdatePayload,
-} from "@/components/UpdateStockModal";
+import UpdateStockModal from "@/components/UpdateStockModal";
 import { supabase, type Item } from "@/lib/supabase";
 
 const LOW_STOCK = 5;
@@ -275,17 +273,9 @@ export default function InventoryList({ items }: { items: Item[] }) {
     void fetchItems();
   }
 
-  function handleStockUpdated(update: StockUpdatePayload) {
+  async function handleStockUpdated() {
     setStockModalOpen(false);
-    setItemsList((prev) =>
-      prev.map((item) => {
-        if (String(item.id) !== String(update.itemId)) return item;
-        const delta =
-          update.type === "restock" ? update.quantity : -update.quantity;
-        return { ...item, current_stock: item.current_stock + delta };
-      })
-    );
-    void fetchItems();
+    await fetchItems();
   }
 
   function handleItemAdded(newItem: Item) {

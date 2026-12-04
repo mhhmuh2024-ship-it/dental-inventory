@@ -3,18 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase, type Item } from "@/lib/supabase";
 
-export type TransactionType = "sale" | "restock";
-
-export type StockUpdatePayload = {
-  itemId: Item["id"];
-  type: TransactionType;
-  quantity: number;
-};
+type TransactionType = "sale" | "restock";
 
 type Props = {
   items: Item[];
   onClose: () => void;
-  onSuccess: (update: StockUpdatePayload) => void;
+  onSuccess: () => void | Promise<void>;
 };
 
 function cleanSpecValue(
@@ -186,7 +180,7 @@ export default function UpdateStockModal({ items, onClose, onSuccess }: Props) {
       return;
     }
 
-    onSuccess({ itemId: selectedItem.id, type, quantity: qty });
+    await onSuccess();
   }
 
   return (
