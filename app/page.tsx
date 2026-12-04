@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { supabase, type Item } from "@/lib/supabase";
 import InventoryList from "@/components/InventoryList";
 import { MonthlyReportButton } from "@/components/MonthlyReportModal";
+import { TransactionHistoryButton } from "@/components/TransactionHistoryModal";
 
 const LOW_STOCK = 5;
 
@@ -17,7 +18,10 @@ function Shell({ subtitle, children }: { subtitle?: React.ReactNode; children: R
             <h1 className="text-xl font-bold">Dental Inventory</h1>
             <p className="text-sm text-slate-500">{subtitle ?? "Loading..."}</p>
           </div>
-          <MonthlyReportButton />
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <TransactionHistoryButton />
+            <MonthlyReportButton />
+          </div>
         </div>
       </header>
       <main className="container mx-auto px-4 lg:px-8 print:max-w-none print:px-0">{children}</main>

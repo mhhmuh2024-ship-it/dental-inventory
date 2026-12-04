@@ -22,7 +22,6 @@ const MONTHS = [
 type JoinedItemInfo = {
   item_no: number | string | null;
   description: string | null;
-  category: string | null;
 };
 
 type TransactionRow = {
@@ -32,15 +31,6 @@ type TransactionRow = {
   quantity: number;
   created_at: string;
   items: JoinedItemInfo | JoinedItemInfo[] | null;
-};
-
-type AggregatedReportRow = {
-  itemId: string;
-  item_no: number | string;
-  description: string;
-  category: string;
-  totalRestocked: number;
-  totalSold: number;
 };
 
 function getPreviousMonthDefaults() {
@@ -65,43 +55,16 @@ function getYearOptions(): number[] {
   return Array.from(years).sort((a, b) => a - b);
 }
 
-function aggregateTransactions(rows: TransactionRow[]): AggregatedReportRow[] {
-  const grouped = new Map<string, AggregatedReportRow>();
+const DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "2-digit",
+  year: "numeric",
+});
 
-  for (const tx of rows) {
-    const key = String(tx.item_id);
-    const joined = Array.isArray(tx.items) ? tx.items[0] : tx.items;
-    const existing = grouped.get(key) ?? {
-      itemId: key,
-      item_no: joined?.item_no ?? "-",
-      description: joined?.description ?? "Unknown Item",
-      category: joined?.category ?? "-",
-      totalRestocked: 0,
-      totalSold: 0,
-    };
-
-    const qty = Number(tx.quantity) || 0;
-    if (tx.type === "IN") {
-      existing.totalRestocked += qty;
-    } else if (tx.type === "OUT") {
-      existing.totalSold += qty;
-    }
-
-    grouped.set(key, existing);
-  }
-
-  return Array.from(grouped.values())
-    .filter((row) => row.totalRestocked > 0 || row.totalSold > 0)
-    .sort((a, b) => {
-      const numA = Number(a.item_no);
-      const numB = Number(b.item_no);
-      if (!Number.isNaN(numA) && !Number.isNaN(numB) && numA !== numB) {
-        return numA - numB;
-      }
-      return String(a.item_no).localeCompare(String(b.item_no), undefined, {
-        numeric: true,
-      });
-    });
+function formatLedgerDate(isoString: string): string {
+  const parsed = new Date(isoString);
+  if (Number.isNaN(parsed.getTime())) return isoString;
+  return DATE_FORMATTER.format(parsed);
 }
 
 type Props = {
@@ -148,11 +111,10 @@ export default function MonthlyReportModal({ onClose }: Props) {
 
       const { data, error: fetchError } = await supabase
         .from("transactions")
-        .select(
-          "id, item_id, type, quantity, created_at, items(item_no, description, category)"
-        )
+        .select("id, item_id, type, quantity, created_at, items(item_no, description)")
         .gte("created_at", startIso)
-        .lt("created_at", endIso);
+        .lt("created_at", endIso)
+        .order("created_at", { ascending: true });
 
       if (cancelled) return;
 
@@ -174,21 +136,14 @@ export default function MonthlyReportModal({ onClose }: Props) {
     };
   }, [month, year]);
 
-  const reportRows = useMemo(
-    () => aggregateTransactions(transactions),
-    [transactions]
-  );
-
-  const totals = useMemo(
+  // Sort strictly in chronological order by created_at
+  const sortedLedger = useMemo(
     () =>
-      reportRows.reduce(
-        (acc, row) => ({
-          restocked: acc.restocked + row.totalRestocked,
-          sold: acc.sold + row.totalSold,
-        }),
-        { restocked: 0, sold: 0 }
+      [...transactions].sort(
+        (a, b) =>
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
       ),
-    [reportRows]
+    [transactions]
   );
 
   const modalContent = (
@@ -210,10 +165,11 @@ export default function MonthlyReportModal({ onClose }: Props) {
               id="monthly-report-title"
               className="text-lg font-bold text-slate-900 print:text-xl"
             >
-              Dental Inventory &mdash; Monthly Report
+              Dental Inventory &mdash; Monthly Ledger
             </h2>
             <p className="text-sm font-medium text-slate-600">
-              Period: {MONTHS[month]} {year}
+              Period: {MONTHS[month]} {year} &middot; {sortedLedger.length}{" "}
+              {sortedLedger.length === 1 ? "transaction" : "transactions"}
             </p>
           </div>
 
@@ -221,7 +177,7 @@ export default function MonthlyReportModal({ onClose }: Props) {
             <button
               type="button"
               onClick={() => window.print()}
-              disabled={loading || reportRows.length === 0}
+              disabled={loading || sortedLedger.length === 0}
               className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Print Report
@@ -269,24 +225,27 @@ export default function MonthlyReportModal({ onClose }: Props) {
           </label>
         </div>
 
-        {/* Report Body */}
+        {/* Itemized Ledger Table */}
         <div className="mt-4 flex-1 overflow-y-auto print:overflow-visible">
           {loading ? (
             <p className="py-12 text-center text-sm text-slate-500 print:hidden">
-              Loading report for {MONTHS[month]} {year}...
+              Loading ledger for {MONTHS[month]} {year}...
             </p>
           ) : error ? (
             <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
               Failed to load transactions: {error}
             </p>
-          ) : reportRows.length === 0 ? (
+          ) : sortedLedger.length === 0 ? (
             <p className="py-12 text-center text-sm text-slate-500">
-              No sales or restocks recorded in {MONTHS[month]} {year}.
+              No transactions recorded in {MONTHS[month]} {year}.
             </p>
           ) : (
             <table className="w-full border-collapse border border-gray-200 bg-white text-left text-sm print:text-xs">
               <thead>
                 <tr>
+                  <th className="border border-gray-200 bg-gray-100 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-600">
+                    Date
+                  </th>
                   <th className="border border-gray-200 bg-gray-100 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-600">
                     Item No
                   </th>
@@ -294,57 +253,48 @@ export default function MonthlyReportModal({ onClose }: Props) {
                     Description
                   </th>
                   <th className="border border-gray-200 bg-gray-100 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-600">
-                    Category
+                    Type
                   </th>
                   <th className="border border-gray-200 bg-gray-100 px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-gray-600">
-                    Total Restocked (IN)
-                  </th>
-                  <th className="border border-gray-200 bg-gray-100 px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-gray-600">
-                    Total Sold (OUT)
+                    Quantity
                   </th>
                 </tr>
               </thead>
               <tbody>
-                {reportRows.map((row) => (
-                  <tr
-                    key={row.itemId}
-                    className="even:bg-gray-50 print:break-inside-avoid"
-                  >
-                    <td className="whitespace-nowrap border border-gray-200 px-3 py-1.5 font-medium tabular-nums">
-                      {row.item_no}
-                    </td>
-                    <td className="border border-gray-200 px-3 py-1.5">
-                      {row.description}
-                    </td>
-                    <td className="border border-gray-200 px-3 py-1.5">
-                      {row.category}
-                    </td>
-                    <td className="whitespace-nowrap border border-gray-200 px-3 py-1.5 text-right font-medium tabular-nums text-emerald-700 print:text-black">
-                      {row.totalRestocked}
-                    </td>
-                    <td className="whitespace-nowrap border border-gray-200 px-3 py-1.5 text-right font-medium tabular-nums text-blue-700 print:text-black">
-                      {row.totalSold}
-                    </td>
-                  </tr>
-                ))}
+                {sortedLedger.map((tx) => {
+                  const joined = Array.isArray(tx.items)
+                    ? tx.items[0]
+                    : tx.items;
+                  const isSale = tx.type === "OUT";
+
+                  return (
+                    <tr
+                      key={String(tx.id)}
+                      className="even:bg-gray-50 print:break-inside-avoid"
+                    >
+                      <td className="whitespace-nowrap border border-gray-200 px-3 py-1.5 text-slate-700 tabular-nums">
+                        {formatLedgerDate(tx.created_at)}
+                      </td>
+                      <td className="whitespace-nowrap border border-gray-200 px-3 py-1.5 font-medium tabular-nums">
+                        {joined?.item_no ?? "-"}
+                      </td>
+                      <td className="border border-gray-200 px-3 py-1.5">
+                        {joined?.description ?? "Unknown Item"}
+                      </td>
+                      <td
+                        className={`whitespace-nowrap border border-gray-200 px-3 py-1.5 font-semibold ${
+                          isSale ? "text-red-600" : "text-emerald-600"
+                        }`}
+                      >
+                        {isSale ? "Sale" : "Restock"}
+                      </td>
+                      <td className="whitespace-nowrap border border-gray-200 px-3 py-1.5 text-right font-medium tabular-nums">
+                        {tx.quantity}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
-              <tfoot>
-                <tr className="bg-gray-100 font-semibold print:break-inside-avoid">
-                  <td
-                    colSpan={3}
-                    className="border border-gray-200 px-3 py-2 text-right text-xs uppercase tracking-wide text-gray-700"
-                  >
-                    Monthly Totals ({reportRows.length}{" "}
-                    {reportRows.length === 1 ? "item" : "items"})
-                  </td>
-                  <td className="whitespace-nowrap border border-gray-200 px-3 py-2 text-right tabular-nums text-emerald-800 print:text-black">
-                    {totals.restocked}
-                  </td>
-                  <td className="whitespace-nowrap border border-gray-200 px-3 py-2 text-right tabular-nums text-blue-800 print:text-black">
-                    {totals.sold}
-                  </td>
-                </tr>
-              </tfoot>
             </table>
           )}
         </div>

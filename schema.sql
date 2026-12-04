@@ -20,19 +20,31 @@ create table if not exists public.transactions (
 
 create index if not exists transactions_item_id_idx on public.transactions(item_id);
 
--- Keep current_stock in sync with transactions
+-- Keep current_stock in sync with transactions on INSERT and DELETE
 create or replace function public.apply_transaction() returns trigger as $$
 begin
-  update public.items
-     set current_stock = current_stock + (case when new.type = 'IN' then new.quantity else -new.quantity end)
-   where id = new.item_id;
-  return new;
+  if (TG_OP = 'INSERT') then
+    update public.items
+       set current_stock = current_stock + (
+         case when new.type = 'IN' then new.quantity else -new.quantity end
+       )
+     where id = new.item_id;
+    return new;
+  elsif (TG_OP = 'DELETE') then
+    update public.items
+       set current_stock = current_stock + (
+         case when old.type = 'OUT' then old.quantity else -old.quantity end
+       )
+     where id = old.item_id;
+    return old;
+  end if;
+  return null;
 end;
 $$ language plpgsql;
 
 drop trigger if exists trg_apply_transaction on public.transactions;
 create trigger trg_apply_transaction
-after insert on public.transactions
+after insert or delete on public.transactions
 for each row execute function public.apply_transaction();
 
 -- RLS: allow the anon key to read/write (tighten once you add auth)

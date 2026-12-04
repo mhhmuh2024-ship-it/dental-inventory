@@ -17,14 +17,47 @@ type Props = {
   onSuccess: (update: StockUpdatePayload) => void;
 };
 
+function cleanSpecValue(
+  val: string | number | null | undefined
+): string | null {
+  if (val == null) return null;
+  const trimmed = String(val).trim();
+  if (!trimmed || trimmed === "-" || trimmed === "--" || trimmed === "\u2014") {
+    return null;
+  }
+  return trimmed;
+}
+
+function formatItemSpecs(item: Item): string {
+  const parts: string[] = [];
+  const size = cleanSpecValue(item.size);
+  const length = cleanSpecValue(item.length);
+  if (size) parts.push(`Size: ${size}`);
+  if (length) parts.push(`Length: ${length}`);
+  return parts.join(", ");
+}
+
 function formatItemLabel(item: Item): string {
-  return `${item.description} (#${item.item_no})`;
+  const base = `${item.description} (#${item.item_no})`;
+  const specs = formatItemSpecs(item);
+  return specs ? `${base} - ${specs}` : base;
+}
+
+function getTodayLocalDate(): string {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
 }
 
 export default function UpdateStockModal({ items, onClose, onSuccess }: Props) {
   const [itemId, setItemId] = useState("");
   const [searchText, setSearchText] = useState("");
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [transactionDate, setTransactionDate] = useState<string>(
+    getTodayLocalDate
+  );
   const [type, setType] = useState<TransactionType>("sale");
   const [quantity, setQuantity] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -44,11 +77,16 @@ export default function UpdateStockModal({ items, onClose, onSuccess }: Props) {
     if (!q || (selectedItem && searchText === formatItemLabel(selectedItem))) {
       return items;
     }
-    return items.filter(
-      (item) =>
+    return items.filter((item) => {
+      const size = cleanSpecValue(item.size) ?? "";
+      const length = cleanSpecValue(item.length) ?? "";
+      return (
         (item.description ?? "").toLowerCase().includes(q) ||
-        String(item.item_no ?? "").toLowerCase().includes(q)
-    );
+        String(item.item_no ?? "").toLowerCase().includes(q) ||
+        size.toLowerCase().includes(q) ||
+        length.toLowerCase().includes(q)
+      );
+    });
   }, [items, searchText, selectedItem]);
 
   // Close dropdown when clicking outside the combobox container
@@ -110,6 +148,14 @@ export default function UpdateStockModal({ items, onClose, onSuccess }: Props) {
       return;
     }
 
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(transactionDate)) {
+      setError("Please select a valid transaction date.");
+      return;
+    }
+
+    const [yyyy, mm, dd] = transactionDate.split("-").map(Number);
+    const createdAtIso = new Date(yyyy, mm - 1, dd, 12, 0, 0).toISOString();
+
     const dbType = type === "restock" ? "IN" : "OUT";
 
     if (dbType === "OUT" && qty > selectedItem.current_stock) {
@@ -126,6 +172,7 @@ export default function UpdateStockModal({ items, onClose, onSuccess }: Props) {
       item_id: selectedItem.id,
       type: dbType,
       quantity: qty,
+      created_at: createdAtIso,
     });
 
     setSubmitting(false);
@@ -184,7 +231,7 @@ export default function UpdateStockModal({ items, onClose, onSuccess }: Props) {
               aria-controls="stock-item-listbox"
               aria-autocomplete="list"
               autoComplete="off"
-              placeholder="Search by description or item no..."
+              placeholder="Search description, item no, size, or length..."
               value={searchText}
               onFocus={() => setDropdownOpen(true)}
               onClick={() => setDropdownOpen(true)}
@@ -222,6 +269,7 @@ export default function UpdateStockModal({ items, onClose, onSuccess }: Props) {
                   filteredItems.map((item) => {
                     const isSelected = String(item.id) === itemId;
                     const lowStock = item.current_stock < 5;
+                    const specs = formatItemSpecs(item);
                     return (
                       <li
                         key={String(item.id)}
@@ -229,20 +277,26 @@ export default function UpdateStockModal({ items, onClose, onSuccess }: Props) {
                         aria-selected={isSelected}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => handleSelectItem(item)}
-                        className={`flex cursor-pointer items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 text-sm last:border-b-0 ${
+                        className={`flex cursor-pointer items-start justify-between gap-2 border-b border-slate-100 px-3 py-2 text-sm last:border-b-0 ${
                           isSelected
                             ? "bg-blue-50 font-medium text-blue-800"
                             : "text-slate-800 hover:bg-slate-50"
                         }`}
                       >
-                        <span className="min-w-0 truncate">
+                        <span className="min-w-0 leading-snug">
+                          {item.description}{" "}
                           <span className="font-semibold text-slate-600">
-                            #{item.item_no}
-                          </span>{" "}
-                          &middot; {item.description}
+                            (#{item.item_no})
+                          </span>
+                          {specs && (
+                            <span className="text-slate-600">
+                              {" "}
+                              - {specs}
+                            </span>
+                          )}
                         </span>
                         <span
-                          className={`shrink-0 text-xs tabular-nums ${
+                          className={`shrink-0 pt-0.5 text-xs tabular-nums ${
                             lowStock
                               ? "font-semibold text-red-600"
                               : "text-slate-500"
@@ -275,6 +329,20 @@ export default function UpdateStockModal({ items, onClose, onSuccess }: Props) {
             </span>
           ) : null}
         </div>
+
+        <label className="block text-sm font-medium text-slate-700">
+          Date
+          <input
+            type="date"
+            value={transactionDate}
+            onChange={(e) => {
+              setTransactionDate(e.target.value);
+              setError(null);
+            }}
+            required
+            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+          />
+        </label>
 
         <fieldset>
           <legend className="text-sm font-medium text-slate-700">
