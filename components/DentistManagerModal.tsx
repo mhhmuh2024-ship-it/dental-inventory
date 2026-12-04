@@ -84,6 +84,18 @@ export default function DentistManagerModal({ onClose }: Props) {
     };
   }, [refreshTick]);
 
+  // Hide main inventory behind portal when printing an individual dentist's purchase history
+  useEffect(() => {
+    if (activeDentist) {
+      document.body.dataset.reportModalOpen = "true";
+    } else {
+      delete document.body.dataset.reportModalOpen;
+    }
+    return () => {
+      delete document.body.dataset.reportModalOpen;
+    };
+  }, [activeDentist]);
+
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape" && !adding && !savingEdit && !deletingId) {
@@ -250,17 +262,21 @@ export default function DentistManagerModal({ onClose }: Props) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="dentist-manager-title"
-      className="fixed inset-0 z-30 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4 print:hidden"
+      className={`fixed inset-0 z-30 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4 ${
+        activeDentist
+          ? "print:static print:block print:bg-white print:p-0"
+          : "print:hidden"
+      }`}
       onClick={() => {
         if (!adding && !savingEdit && !deletingId) onClose();
       }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-t-2xl bg-white p-5 text-slate-900 shadow-xl sm:rounded-2xl"
+        className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-t-2xl bg-white p-5 text-slate-900 shadow-xl sm:rounded-2xl print:max-h-none print:max-w-none print:overflow-visible print:rounded-none print:bg-white print:p-0 print:shadow-none"
       >
         {/* Modal Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 print:hidden">
           <div>
             <h2
               id="dentist-manager-title"
@@ -285,7 +301,7 @@ export default function DentistManagerModal({ onClose }: Props) {
         {/* Add New Dentist Form */}
         <form
           onSubmit={handleAddDentist}
-          className="mt-4 grid grid-cols-1 gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-12"
+          className="mt-4 grid grid-cols-1 gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-12 print:hidden"
         >
           <div className="sm:col-span-4">
             <input
@@ -333,7 +349,7 @@ export default function DentistManagerModal({ onClose }: Props) {
         </form>
 
         {error && (
-          <div className="mt-3 flex items-center justify-between rounded-lg bg-red-50 px-3.5 py-2 text-sm text-red-700">
+          <div className="mt-3 flex items-center justify-between rounded-lg bg-red-50 px-3.5 py-2 text-sm text-red-700 print:hidden">
             <span>{error}</span>
             <button
               type="button"
@@ -346,8 +362,8 @@ export default function DentistManagerModal({ onClose }: Props) {
         )}
 
         {/* Scrollable Body (Dentists Table + Optional Purchase History Sub-Table) */}
-        <div className="mt-4 flex-1 space-y-4 overflow-y-auto">
-          <div className="overflow-x-auto rounded-lg border border-gray-200">
+        <div className="mt-4 flex-1 space-y-4 overflow-y-auto print:mt-0 print:overflow-visible">
+          <div className="overflow-x-auto rounded-lg border border-gray-200 print:hidden">
             {loading ? (
               <p className="py-10 text-center text-sm text-slate-500">
                 Loading dentists...
@@ -507,10 +523,10 @@ export default function DentistManagerModal({ onClose }: Props) {
 
           {/* Purchase History Sub-Table */}
           {activeDentist && (
-            <div className="rounded-xl border border-blue-200 bg-blue-50/30 p-4">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-xl border border-blue-200 bg-blue-50/30 p-4 print:rounded-none print:border-none print:bg-white print:p-0">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 print:border-b print:border-slate-300 print:pb-3">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">
+                  <h3 className="text-sm font-bold text-slate-900 print:text-xl">
                     Purchase History: {activeDentist.name}
                     {activeDentist.clinic_name && (
                       <span className="font-normal text-slate-600">
@@ -520,27 +536,38 @@ export default function DentistManagerModal({ onClose }: Props) {
                     )}
                   </h3>
                   {!loadingPurchases && !purchasesError && (
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-500 print:text-sm print:text-slate-600">
                       {purchases.length}{" "}
                       {purchases.length === 1 ? "order" : "orders"} &middot;{" "}
                       {totalUnitsBought} total units bought
+                      {activeDentist.phone ? ` · Phone: ${activeDentist.phone}` : ""}
                     </p>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveDentist(null);
-                    setPurchases([]);
-                  }}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
-                >
-                  Hide History
-                </button>
+                <div className="flex items-center gap-2 print:hidden">
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    disabled={loadingPurchases || purchases.length === 0}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Print Report
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveDentist(null);
+                      setPurchases([]);
+                    }}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                  >
+                    Hide History
+                  </button>
+                </div>
               </div>
 
               {loadingPurchases ? (
-                <p className="py-6 text-center text-sm text-slate-500">
+                <p className="py-6 text-center text-sm text-slate-500 print:hidden">
                   Loading purchases...
                 </p>
               ) : purchasesError ? (
@@ -552,8 +579,8 @@ export default function DentistManagerModal({ onClose }: Props) {
                   No purchases recorded for this dentist yet.
                 </p>
               ) : (
-                <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white">
-                  <table className="w-full border-collapse text-left text-sm">
+                <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white print:overflow-visible print:rounded-none">
+                  <table className="w-full border-collapse text-left text-sm print:text-xs">
                     <thead>
                       <tr>
                         <th className="border-b border-gray-200 bg-gray-100 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-600">
@@ -573,7 +600,10 @@ export default function DentistManagerModal({ onClose }: Props) {
                           ? p.items[0]
                           : p.items;
                         return (
-                          <tr key={String(p.id)} className="even:bg-gray-50">
+                          <tr
+                            key={String(p.id)}
+                            className="even:bg-gray-50 print:break-inside-avoid"
+                          >
                             <td className="whitespace-nowrap px-3 py-1.5 text-slate-700 tabular-nums">
                               {formatLedgerDate(p.created_at)}
                             </td>
